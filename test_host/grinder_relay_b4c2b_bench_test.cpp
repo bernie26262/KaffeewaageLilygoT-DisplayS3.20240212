@@ -1,5 +1,5 @@
-// B4c.2b: bench-only LOW output test; no real SSR, ESP or AC load attached.
-// Compile with -DGRINDER_SSR_BENCH_ENABLE=1 and test_host/fakes/Arduino.h.
+// B4c.2b / B4g.1: host-only LOW output test; no real SSR, ESP or AC load.
+// Compile once with BENCH=1 and again with PHYSICAL=1 (not simultaneously).
 #include "grinder_relay.h"
 #include "grinder_output_guard.h"
 #include "pin_config.h"
@@ -9,8 +9,8 @@
 #include <cstdint>
 #include <cstdio>
 
-#if GRINDER_SSR_BENCH_ENABLE != 1
-#error "Bench test requires GRINDER_SSR_BENCH_ENABLE=1"
+#if (GRINDER_SSR_BENCH_ENABLE != 1 && GRINDER_SSR_PHYSICAL_ENABLE != 1)
+#error "Active output host test requires BENCH=1 or PHYSICAL=1"
 #endif
 
 namespace {
@@ -113,5 +113,9 @@ int main() {
   grinderRelayInitOff(); // Simulate hardware reset: output remains OFF.
   expectOff();
   assert(!grinderRelayWatchdogTripped());
-  std::puts("grinder_relay_b4c2b_bench_test: PASS (guard + heartbeat watchdog)");
+#if GRINDER_SSR_PHYSICAL_ENABLE == 1
+  std::puts("grinder_relay_b4g_physical: PASS (guard + heartbeat watchdog)");
+#else
+  std::puts("grinder_relay_b4c2b_bench: PASS (guard + heartbeat watchdog)");
+#endif
 }

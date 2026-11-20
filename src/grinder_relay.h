@@ -4,9 +4,11 @@
 
 class GrinderOutputGuard;
 
-// B4c.2b: all writes to active-LOW GPIO16 belong to this module.
-// Production builds remain OFF-only. The bench-only LOW path requires an
-// explicit build flag AND a physically disconnected 230-V SSR load.
+// B4g.1: all writes to active-LOW GPIO16 belong to this module.
+// OFF-only remains the default. The explicit bench and physical build modes
+// share one output guard and a separate software heartbeat supervisor.
+// The supervisor is not an independent mains disconnect; a shorted SSR
+// cannot be turned off by firmware.
 void grinderRelayInitOff();
 
 // Immediately force HIGH/OFF and latch an emergency inhibit. Async callbacks
@@ -23,12 +25,12 @@ void grinderRelayForceOffUntilRestart();
 void grinderRelayRearmAfterUnprepared();
 
 // Apply the independent guard, never an unchecked motor request. Only
-// dedicated bench builds can actually emit LOW.
+// explicitly enabled bench or physical builds can actually emit LOW.
 void grinderRelayApplyGuard(const GrinderOutputGuard& guard);
 
-// B4c.6 bench-only supervisor: a second FreeRTOS task checks that the
-// main loop keeps refreshing an active LOW output. Missing heartbeats
-// force HIGH and latch an abort. This remains a SOFTWARE safeguard, not
-// an independent mains disconnect or a release for production AC loads.
+// B4c.6/B4g.1 supervisor in both active modes: a second FreeRTOS task
+// checks that the main loop refreshes an active LOW output. Missing
+// heartbeats force HIGH and latch an abort. SOFTWARE safeguard only;
+// it cannot disconnect mains or recover from a shorted SSR.
 void grinderRelayWatchdogPoll(uint32_t nowMs);
 bool grinderRelayWatchdogTripped();

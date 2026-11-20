@@ -4488,11 +4488,19 @@ static void refreshGrinderPreparationOnHmi()
   if (grinderCycleGate.cycleConsumed()) {
     using CycleState = GrinderController::State;
     switch (grinderCycleGate.state()) {
+#if GRINDER_SSR_PHYSICAL_ENABLE == 1
+      case CycleState::Grinding: label = "MAHLT"; break;
+      case CycleState::ManualTopup: label = "NACHMAHLT"; break;
+      case CycleState::Settling: label = "STOPP"; break;
+      case CycleState::Complete: label = "FERTIG"; break;
+      case CycleState::Fault: label = "FEHLER"; break;
+#else
       case CycleState::Grinding: label = "SIM MAHLT"; break;
       case CycleState::ManualTopup: label = "SIM NACHMAHLT"; break;
       case CycleState::Settling: label = "SIM STOPP"; break;
       case CycleState::Complete: label = "SIM FERTIG"; break;
       case CycleState::Fault: label = "SIM FEHLER"; break;
+#endif
       default: break;
     }
   } else if (autoDetect) {
@@ -5828,6 +5836,13 @@ void setup()
   // Display section of setup
   // #######################
   Serial.begin(115200);
+#if GRINDER_SSR_PHYSICAL_ENABLE == 1
+  Serial.println("[GBW B4g.1] SSR mode=PHYSICAL (guard + heartbeat)");
+#elif GRINDER_SSR_BENCH_ENABLE == 1
+  Serial.println("[GBW B4g.1] SSR mode=BENCH (unloaded only)");
+#else
+  Serial.println("[GBW B4g.1] SSR mode=OFF-ONLY");
+#endif
   // Serial.setDebugOutput(true);
   // while(!Serial);
   
@@ -6009,9 +6024,8 @@ void loop(void)
   // millis() is read again: detector-owned tare may be blocking.
   grinderCycleGate.tick(millis());
   publishGrinderWebSafetySnapshot();
-  // B4c.2a: the diagnostic guard is fed into an OFF-only output driver.
-  // Keep the veto independent of the existing GrinderCycleGate, so a future
-  // actuator path must pass BOTH checks. No LOW write is added in this phase.
+  // B4g.1: the independent output guard is the only path to the SSR driver.
+  // The physical build requires an explicit flag and a live supervisor.
   const bool otaMotorInhibit = coffeeOtaMotorInhibitRequested();
   const bool grinderOutputContextValid =
       pageID == 0 && displayOff == 0 &&
@@ -6041,7 +6055,7 @@ void loop(void)
       grinderRelayRearmAfterUnprepared();
     }
   }
-  grinderRelayApplyGuard(grinderOutputGuard); // OFF-only unless explicit bench build.
+  grinderRelayApplyGuard(grinderOutputGuard); // OFF-only unless bench/physical explicitly enabled.
   static bool previousOutputCandidate = false;
   static GrinderOutputGuard::Reason previousOutputReason =
       GrinderOutputGuard::Reason::NoRequest;
@@ -6049,7 +6063,7 @@ void loop(void)
       grinderOutputGuard.reason() != previousOutputReason) {
     previousOutputCandidate = grinderOutputGuard.permitted();
     previousOutputReason = grinderOutputGuard.reason();
-    Serial.printf("[GBW B4c.1] wouldPermit=%d inhibit=%u (GPIO16 HIGH, SSR OFF)\n",
+    Serial.printf("[GBW B4g.1] wouldPermit=%d inhibit=%u (SSR output guarded)\n",
                   previousOutputCandidate ? 1 : 0,
                   static_cast<unsigned>(previousOutputReason));
   }
@@ -6057,7 +6071,7 @@ void loop(void)
   if (grinderCycleGate.state() != lastGrinderSimulationState) {
     lastGrinderSimulationState = grinderCycleGate.state();
     Serial.printf("[GBW B4a.3b] state=%u reason=%u weight=%.2f target=%.2f "
-                  "logicMotorRequest=%d (SSR OFF)\n",
+                  "logicMotorRequest=%d (logical request, SSR guarded)\n",
                   static_cast<unsigned>(lastGrinderSimulationState),
                   static_cast<unsigned>(grinderCycleGate.stopReason()),
                   static_cast<double>(grinderCycleGate.lastWeightG()),
@@ -6083,10 +6097,10 @@ void loop(void)
     } else {
       Serial.println("[GBW B3a] weight=invalid fresh=0 stable=0");
     }
-    // Logical motorRequest is DIAGNOSTIC ONLY; NEVER forwarded to GPIO16.
+    // Logical request only; the independent output guard controls GPIO16.
     Serial.printf("[GBW B4a.3b] state=%u gateWeight=%.2f g fresh=%d stable=%d "
                   "ready=%d profile=%d target=%.1f g consumed=%d "
-                  "motorRequest=%d (SSR OFF)\n",
+                  "motorRequest=%d (logical request, SSR guarded)\n",
                   static_cast<unsigned>(grinderCycleGate.state()),
                   static_cast<double>(grinderCycleGate.lastWeightG()),
                   fresh ? 1 : 0,

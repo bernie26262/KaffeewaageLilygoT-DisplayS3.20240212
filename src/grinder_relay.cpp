@@ -4,25 +4,34 @@
 #include "grinder_output_guard.h"
 #include "pin_config.h"
 
-#if defined(ARDUINO_ARCH_ESP32) && GRINDER_SSR_BENCH_ENABLE == 1
-#include "freertos/FreeRTOS.h"
-#include "freertos/task.h"
-#endif
-
-// B4c.2b: the normal firmware is still strictly OFF-only. A separate,
-// EXPLICIT bench flag is required to exercise GPIO LOW, and that flag is
-// only permitted with the SSR's 230-V load feed physically disconnected.
+// B4g.1: three explicit, mutually exclusive build modes:
+// (0,0) OFF-only, (0,1) unloaded bench, (1,0) physical motor control.
+// Both active modes require the output guard AND the Core-0 supervisor.
 #ifndef GRINDER_SSR_PHYSICAL_ENABLE
 #define GRINDER_SSR_PHYSICAL_ENABLE 0
-#endif
-#if GRINDER_SSR_PHYSICAL_ENABLE != 0
-#error "B4c.2b: production SSR release remains forbidden until independent fail-OFF hardware is reviewed"
 #endif
 #ifndef GRINDER_SSR_BENCH_ENABLE
 #define GRINDER_SSR_BENCH_ENABLE 0
 #endif
-#if GRINDER_SSR_BENCH_ENABLE != 0 && GRINDER_SSR_BENCH_ENABLE != 1
-#error "GRINDER_SSR_BENCH_ENABLE must be 0 (OFF-only) or 1 (230-V load disconnected)"
+#if (GRINDER_SSR_PHYSICAL_ENABLE != 0 && GRINDER_SSR_PHYSICAL_ENABLE != 1)
+#error "GRINDER_SSR_PHYSICAL_ENABLE must be 0 or 1"
+#endif
+#if (GRINDER_SSR_BENCH_ENABLE != 0 && GRINDER_SSR_BENCH_ENABLE != 1)
+#error "GRINDER_SSR_BENCH_ENABLE must be 0 or 1"
+#endif
+#if GRINDER_SSR_PHYSICAL_ENABLE == 1 && GRINDER_SSR_BENCH_ENABLE == 1
+#error "Physical SSR output and bench output may not be enabled together"
+#endif
+
+#if (GRINDER_SSR_PHYSICAL_ENABLE == 1 || GRINDER_SSR_BENCH_ENABLE == 1)
+#define GRINDER_SSR_ACTIVE_OUTPUT 1
+#else
+#define GRINDER_SSR_ACTIVE_OUTPUT 0
+#endif
+
+#if defined(ARDUINO_ARCH_ESP32) && GRINDER_SSR_ACTIVE_OUTPUT == 1
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #endif
 
 namespace {
@@ -40,7 +49,7 @@ bool supervisorReady = false;
 uint32_t lastMainLoopHeartbeatMs = 0;
 constexpr uint32_t kHeartbeatTimeoutMs = 750;
 
-#if defined(ARDUINO_ARCH_ESP32) && GRINDER_SSR_BENCH_ENABLE == 1
+#if defined(ARDUINO_ARCH_ESP32) && GRINDER_SSR_ACTIVE_OUTPUT == 1
 TaskHandle_t supervisorTask = nullptr;
 #endif
 
@@ -57,7 +66,7 @@ struct RelayLock {
   }
 };
 
-#if defined(ARDUINO_ARCH_ESP32) && GRINDER_SSR_BENCH_ENABLE == 1
+#if defined(ARDUINO_ARCH_ESP32) && GRINDER_SSR_ACTIVE_OUTPUT == 1
 void relaySupervisorTask(void*) {
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(25));
@@ -85,8 +94,8 @@ void grinderRelayInitOff()
     digitalWrite(PIN_GRINDER_SSR, HIGH);
   }
 
-#if GRINDER_SSR_BENCH_ENABLE == 1
-  // The BENCH output is fail-closed unless a separate supervisor task can
+#if GRINDER_SSR_ACTIVE_OUTPUT == 1
+  // Both active output modes fail closed unless a separate supervisor task can
   // periodically check its heartbeat. Do not create tasks inside a critical
   // section (task creation can cause an immediate context switch).
 #if defined(ARDUINO_ARCH_ESP32)
@@ -141,15 +150,16 @@ void grinderRelayRearmAfterUnprepared()
 void grinderRelayApplyGuard(const GrinderOutputGuard& guard)
 {
   RelayLock lock;
-#if GRINDER_SSR_BENCH_ENABLE == 1
-  // Test-only output: never upload this build with the AC load connected.
-  const bool allowBenchPulse = guard.permitted() && !abortLatched &&
-                               supervisorReady;
-  if (allowBenchPulse) lastMainLoopHeartbeatMs = millis();
-  relayOutputLow = allowBenchPulse;
-  digitalWrite(PIN_GRINDER_SSR, allowBenchPulse ? LOW : HIGH);
+#if GRINDER_SSR_ACTIVE_OUTPUT == 1
+  // The bench and physical paths share the same guard and 750-ms supervisor.
+  // No stale permitted() snapshot may override an asynchronous abort or OTA.
+  const bool allowOutput = guard.permitted() && !abortLatched &&
+                           !restartLatched && supervisorReady;
+  if (allowOutput) lastMainLoopHeartbeatMs = millis();
+  relayOutputLow = allowOutput;
+  digitalWrite(PIN_GRINDER_SSR, allowOutput ? LOW : HIGH);
 #else
-  // The shipping/default build has no LOW write path at all.
+  // The default OFF-only build has no LOW write path at all.
   (void)guard.permitted();
   relayOutputLow = false;
   digitalWrite(PIN_GRINDER_SSR, HIGH);
