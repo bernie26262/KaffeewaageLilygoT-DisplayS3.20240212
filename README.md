@@ -51,6 +51,14 @@ Wichtige zuletzt getestete Punkte:
 
 Die Portierung der Legacy-WLAN-/OTA-Verbesserungen wurde bis `5307cf2` auf der T4-S3 bestätigt: zwei WLAN-Profile, Failover und AP-only-Recovery einschließlich WebUI-Retry; BLE aus während gültigem OTA; PWA-Dateien ohne SPIFFS; neue Firmware-OTA-Seite. Nach der Portierung wurde auch die Shot-WebUI auf Hardware getestet; ihre Reaktivität ist unverändert ausreichend. Ein absichtlich abgebrochener OTA-Upload wurde noch nicht auf Hardware geprüft.
 
+### Single-Dose-Navigation und Mahldaten (03.12.2026)
+
+- Normale HMI-Seitenwechsel setzen den erkannten und bereits tarierten Gefäßzustand nicht zurück. Autodetect und Abhebe-Autotara laufen auch auf Daten-, Settings- und WLAN-Seiten weiter.
+- Ein reiner Besuch der Shot-Seite pausiert die Single-Dose-Automatik und verwirft die ausstehende Erkennungsbestätigung, erhält aber die vorhandene Gefäß-Tara. Eine tatsächliche Shot-Tara über HMI oder WebUI, ein laufender Shot oder ein aktiver Web-Wizard setzen den Single-Dose-Zustand zurück. Save über die WebUI ist während der Shot-Sperre nicht verfügbar. Kalibrier- und Gefäßmess-Tara setzen den Zustand ebenfalls zurück.
+- Die Mahldaten-Zeile „Mahlgut / Gesamt“ hat ein rechtsbündiges, einzeiliges 150-px-Wertefeld statt 74 px; die Beschriftung erhält 74 px. Andere Zeilen und die Schrift bleiben unverändert. Extrem lange Werte können weiterhin abgeschnitten werden (LV_LABEL_LONG_CLIP).
+- Im T4-S3-Environment ersetzt `build_src_filter` die veraltete Option `src_filter` bei unveränderten Filterregeln.
+- Build und 21 Hardware-/Regressionstests erfolgreich; Details in `docs/test-plan.md`.
+
 ## Build
 
 Für den aktuellen T4-S3-Stand immer gezielt das LVGL-Environment bauen:

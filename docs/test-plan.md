@@ -323,3 +323,44 @@ Für Regression der Shot-Startlogik:
 4. Erwartung: Assets laden schnell aus Cache, WebSocket verbindet normal.
 5. Bei späteren WebUI-Änderungen zentrale Asset-Version erhöhen.
 6. Browserdaten dürfen im Normalfall nicht manuell gelöscht werden müssen.
+
+## Hardware-Regression: Single-Dose-Navigation und Mahldaten (03.12.2026)
+
+Ausgangsstand: `6bbc37c`, Branch `feature/t4s3-lvgl-touch`, Tag `t4s3-wifi-ota-stable-2026-10-12`. Fehlerbild: Nach Speichern und Seitenwechsel wurde beim Abheben des Gefäßes (Anzeige -69,1 g) keine Auto-Tara ausgelöst; bei Mahlgut/Gesamt brach die Einheit g um. Ursache: seitenabhängige Automatikfreigabe und Rücksetzen des Gefäßzustands beim Navigieren; zu schmales Gesamtwertefeld.
+
+Build `pio run -e lilygo-t4-s3-lvgl` vor und nach Umbenennung auf `build_src_filter` erfolgreich: RAM 87.264 Bytes (26,6 %), Flash 2.441.737 Bytes (37,3 %), jeweils identische Auslastung.
+
+Vom Anwender auf realer Hardware bestätigt (21/21):
+
+### A – Single-Dose-Grundfunktion (4/4)
+- [x] Leere Waage zeigt 0,0 g.
+- [x] Gefäß aufsetzen: Autodetect und Autotara funktionieren.
+- [x] Mahlgut einfüllen und Gewicht speichern.
+- [x] Gefäß ohne Seitenwechsel abnehmen: Autotara funktioniert.
+
+### B – Autotara nach Seitenwechsel (6/6)
+- [x] Gefäß aufsetzen, Mahlgut einfüllen und speichern.
+- [x] Daten und zurück: Abheben löst Autotara aus.
+- [x] Settings und zurück: Abheben löst Autotara aus.
+- [x] WLAN und zurück: Abheben löst Autotara aus.
+- [x] Shot und zurück ohne Shot-Tara: Abheben löst Autotara aus.
+- [x] Mehrere Seitenwechsel: Abheben löst Autotara aus.
+
+### C – Seitenunabhängige Automatik (3/3)
+- [x] Abheben auf Datenseite: Autotara im Hintergrund.
+- [x] Abheben auf Settings-Seite: Autotara im Hintergrund.
+- [x] Erneutes Aufsetzen: Autodetect funktioniert weiterhin.
+
+### D – Mahldaten-Darstellung (3/3)
+- [x] Gesamt-Mahlgut inklusive g vollständig in einer Zeile.
+- [x] Keine Überlappung mit darunterliegender Zeile.
+- [x] Übrige Zahlenwerte korrekt ausgerichtet.
+
+### E – Shot-Waage (5/5)
+- [x] BLE-Verbindung mit Gaggiuino funktioniert.
+- [x] Shot-Tara funktioniert.
+- [x] Shot-Timer, Gewicht und Flow funktionieren.
+- [x] Laufender Shot bleibt bei Seitenwechsel aktiv.
+- [x] Single-Dose-Automatik greift während laufendem Shot nicht ein.
+
+Nicht separat in dieser Testserie bestätigt: WebUI-Save-Sperre, Wizard-/Kalibrierungs-Sperrpfade und Layout bei beliebig großen Gesamtwerten. Bestehende offene Tests anderer Funktionsbereiche bleiben unverändert.
