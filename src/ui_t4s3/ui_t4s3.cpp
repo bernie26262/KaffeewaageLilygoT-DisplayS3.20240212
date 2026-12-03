@@ -3881,20 +3881,23 @@ void create_daten_mahldaten_page(lv_obj_t *screen)
         snprintf(filterGrams, sizeof(filterGrams), "-");
     }
 
-    auto addRow = [](lv_obj_t *parent, const char *name, const char *value, int y, lv_obj_t **valueOut) {
+    auto addRow = [](lv_obj_t *parent, const char *name, const char *value, int y, lv_obj_t **valueOut, bool wideValue = false) {
         lv_obj_t *nameLabel = lv_label_create(parent);
         lv_label_set_text(nameLabel, name);
-        lv_obj_set_width(nameLabel, 168);
+        lv_obj_set_width(nameLabel, wideValue ? 74 : 168);
         lv_label_set_long_mode(nameLabel, LV_LABEL_LONG_DOT);
         style_label(nameLabel, COLOR_MUTED);
         lv_obj_align(nameLabel, LV_ALIGN_TOP_LEFT, 0, y);
 
         lv_obj_t *valueLabel = lv_label_create(parent);
         lv_label_set_text(valueLabel, value);
-        lv_obj_set_width(valueLabel, 74);
+        lv_obj_set_width(valueLabel, wideValue ? 150 : 74);
         lv_obj_set_style_text_align(valueLabel, LV_TEXT_ALIGN_RIGHT, 0);
-        lv_label_set_long_mode(valueLabel, LV_LABEL_LONG_DOT);
+        lv_label_set_long_mode(valueLabel, wideValue ? LV_LABEL_LONG_CLIP : LV_LABEL_LONG_DOT);
         style_label(valueLabel, COLOR_WHITE);
+        if (wideValue) {
+            lv_obj_set_height(valueLabel, lv_font_get_line_height(coffee_ui_font()));
+        }
         lv_obj_align(valueLabel, LV_ALIGN_TOP_RIGHT, 0, y);
         if (valueOut) {
             *valueOut = valueLabel;
@@ -3943,7 +3946,7 @@ void create_daten_mahldaten_page(lv_obj_t *screen)
     lv_obj_set_scrollbar_mode(gramsPanel, LV_SCROLLBAR_MODE_OFF);
 
     create_panel_title(gramsPanel, "Mahlgut");
-    addRow(gramsPanel, "Gesamt", totalGrams, 30, &totalGramsLabel);
+    addRow(gramsPanel, "Gesamt", totalGrams, 30, &totalGramsLabel, true);
     addSection(gramsPanel, "seit Reinigung / Wechsel", 58);
     addRow(gramsPanel, "Kaffeemaschine", machineGrams, 84, &gramsMachineLabel);
     addRow(gramsPanel, "Kaffeemühle", grinderGrams, 110, &gramsGrinderLabel);
