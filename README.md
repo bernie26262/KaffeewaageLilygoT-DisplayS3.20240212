@@ -81,6 +81,16 @@ Details stehen im Ordner `docs/`:
 - `docs/storage.md`
 - `docs/test-plan.md`
 
+## Legacy-Korrektur Autotara / Shot-Navigation (03.12.2026)
+
+- Basis: `feature/legacy-shot-scale`, Commit `2d32015`.
+- Reine Shot-Seitenbesuche ueber HMI oder WebUI erhalten den Single-Dose-Autodetect-Zustand. Die Automatik pausiert im Shot-Modus.
+- Echte Shot-Tara, BLE-Timer-Reset oder Shot-Start veranlassen weiterhin die Neuinitialisierung der Single-Dose-Referenz. Ein laufender Shot bleibt bei Seitenwechsel aktiv.
+- Save-Freigabe und Speicherung sind im Shot-Modus, waehrend eines laufenden Shots und bei ausstehender Wiederaufnahme der Single-Dose-Automatik gesperrt.
+- Keine Aenderung an TFT-Layout, HX711-Filterung, Autodetect-Schwellen oder PlatformIO-Konfiguration.
+- Build am 03.12.2026 erfolgreich; **Hardware-/Regressionstest dieser Korrektur ausstehend**. Firmware und Anwender-Pruefplan wurden dem Besitzer uebergeben; OTA-Erfolg noch nicht bestaetigt.
+- Pruefstatus und Testfaelle: [docs/test-plan.md](docs/test-plan.md). Keine Hardwarefreigabe bzw. kein neuer hardwarevalidierter Stable-Tag vor bestaetigtem Test.
+
 ## Hinweise zum aktuellen Cleanup-Stand
 
 Bereits erledigt:

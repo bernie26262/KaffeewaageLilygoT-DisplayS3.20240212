@@ -81,7 +81,7 @@ Bei eingeschaltetem Display:
 - WebUI Daten -> Shot-Modus beendet und Daten-Uebersicht vorbereitet
 - WebUI Einstellungen -> Shot-Modus beendet und nur Einstellungs-Uebersicht vorbereitet
 - tiefere WebUI-Untertabs wechseln keine lokalen HMI-Unterseiten
-- laufender Shot wird beim Verlassen sauber beendet
+- laufender Shot bleibt beim Verlassen im Hintergrund aktiv (siehe Legacy-Korrektur und ausstehenden Regressionstest unten)
 - wartende Shot-Erkennung wird beim Verlassen verworfen
 
 Bei ausgeschaltetem Display:
@@ -216,3 +216,91 @@ Aktueller Umgang:
 - nur beobachten
 - nicht ohne Reproduktion umbauen
 - bei erneutem Auftreten Foto, Zeitpunkt und Bedienkontext notieren
+
+
+## Legacy-Autotara / Shot-Navigation – Pruefstand 03.12.2026
+
+### Ursache und Korrektur
+
+In `src/main.cpp` wurde beim Rueckwechsel aus dem Shot-Modus in `updateScaleUiModeFromHmiPage()` und `setScaleUiModeAndHmiPageFromWeb()` bisher stets `requestSingleDoseAutomationResume()` aufgerufen. Dadurch gingen Autodetect-Zustaende verloren und die Gewichtsreferenz wurde bei Wiederaufnahme neu gesetzt. Eine Gefaessabnahme waehrend der Pause bzw. Wiederaufnahme konnte dadurch unerkannt bleiben. Normale Daten-/Einstellungsseiten waren bereits seitenunabhaengig implementiert, sofern der Single-Dose-Modus aktiv und kein Sperrgrund vorhanden war.
+
+Die Korrektur erhaelt den Zustand bei reiner Navigation. Eine echte Shot-Tara, BLE-Timer-Reset oder ein Shot-Start fordert weiterhin die Neuinitialisierung an; bei laufendem oder vorbereitetem Shot bzw. ausstehender Wiederaufnahme bleibt der entsprechende Resume-Pfad erhalten. Die HMI-/WebUI-Speicherung und die veroeffentlichte Save-ready-Anzeige werden entsprechend gesperrt. Bestehende Wizard-/Messsperren bleiben unveraendert.
+
+### Build und Freigabestatus
+
+- Branch: `feature/legacy-shot-scale`; Ausgangscommit `2d32015`.
+- Build: `pio run -e KaffeewaageLilygoT-DisplayS3_20240212` – SUCCESS (101,91 s), vom Entwickler am 03.12.2026 bestaetigt.
+- RAM: 87.548 / 327.680 Bytes (26,7 %).
+- Flash: 1.924.701 / 6.553.600 Bytes (29,4 %).
+- Firmware: `.pio/build/KaffeewaageLilygoT-DisplayS3_20240212/firmware.bin`.
+- Firmware und Anwender-Pruefplan am 03.12.2026 an den Besitzer uebergeben.
+- OTA-Upload, Neustart und alle nachfolgenden Hardwaretests: **OFFEN**, keine Rueckmeldung vorliegend.
+- Status: build-geprueft, nicht hardwarevalidiert. Die T4-S3-Testergebnisse gelten nicht als Legacy-Hardwaretest.
+
+### Anwender-Pruefplan (35 Einzeltests, alle offen)
+
+Vorbereitung: bekanntes eingelerntes Gefaess, Kaffee, Zugriff auf WebUI; fuer E ggf. Kaffeemaschine/BLE. OTA ueber `/update` mit `firmware.bin`, Erfolg abwarten, per Button neu starten. Keine Einstellungen aendern oder neu kalibrieren. Update, Start, Display und WebUI pruefen.
+
+A – Normalbetrieb:
+
+- [ ] A1: Leer einschalten; 0,0 g bzw. normale Tara moeglich.
+- [ ] A2: Bekanntes leeres Gefaess aufsetzen; Erkennung und Auto-Tara.
+- [ ] A3: Kaffee einfuellen; korrektes Gewicht.
+- [ ] A4: Gewicht wie gewohnt speichern.
+- [ ] A5: Gefaess abnehmen; kurz negativ, dann automatisch 0,0 g.
+- [ ] A6: Gefaess leeren und erneut aufsetzen; Auto-Tara.
+
+B – Navigation: Vor jedem Test normale Waagenseite, leeres Gefaess aufsetzen, Auto-Tara abwarten, Kaffee einfuellen und speichern. Gefaess stehen lassen. Nach Rueckkehr abnehmen; innerhalb von 5 s ohne Tastendruck wieder 0,0 g. Auf Shot-Seite keine Tara und keinen Bezug starten.
+
+- [ ] B1: Daten und zurueck.
+- [ ] B2: Einstellungen und zurueck.
+- [ ] B3: WLAN und zurueck.
+- [ ] B4: Shot (5 s) und zurueck.
+- [ ] B5: Shot (30 s) und zurueck.
+- [ ] B6: Mehrere Seiten einschliesslich Shot und zurueck.
+
+C – Gefaessabnahme auf anderer Seite: Vorbereitung wie B. Gefaess auf anderer Seite abnehmen; normale Waagenseite muss nach Rueckkehr automatisch 0,0 g zeigen. Shot-Automatik darf waehrend des Seitenbesuchs pausieren; keine Shot-Tara.
+
+- [ ] C1: Daten, abnehmen, 5 s warten, zurueck.
+- [ ] C2: Einstellungen, abnehmen, 5 s warten, zurueck.
+- [ ] C3: WLAN, abnehmen, 5 s warten, zurueck.
+- [ ] C4: Shot, abnehmen, 5 s warten, zurueck.
+- [ ] C5: Wie C4, mit 30 s Wartezeit.
+- [ ] C6: Leeres Gefaess erneut aufsetzen; Auto-Tara.
+
+D – WebUI (sofern nutzbar), Vorbereitung wie B:
+
+- [ ] D1: WebUI Shot und zurueck, Gefaess abnehmen; Auto-Tara.
+- [ ] D2: WebUI Shot, Gefaess abnehmen, zurueck; Auto-Tara.
+- [ ] D3: Im Shot-Modus darf kein normales Mahlgewicht gespeichert werden.
+- [ ] D4: Zurueck zur Waage; Erkennung, Anzeige und Speicherung funktionieren.
+- [ ] D5: HMI und WebUI zeigen nach Stabilisierung dasselbe Gewicht.
+
+E – Shot-Waage (sofern genutzt):
+
+- [ ] E1: Kaffeemaschine/BLE verbinden, sofern genutzt.
+- [ ] E2: Shot-Seite oeffnen, Tasse aufsetzen; Gewicht sichtbar.
+- [ ] E3: Shot-Tara; 0,0 g.
+- [ ] E4: Espresso beziehen; Gewicht, Zeit und Flow wie gewohnt.
+- [ ] E5: Waehrend Bezug Seite wechseln und zurueck; Messung laeuft weiter.
+- [ ] E6: Bezug normal beenden; Messung endet ordnungsgemaess.
+- [ ] E7: Tasse abnehmen, zur Waage zurueck, bei Bedarf manuell nullen.
+- [ ] E8: Normaler Wiegevorgang mit bekanntem Gefaess; Erkennung, Tara, Save.
+
+F – Neustart:
+
+- [ ] F1: Ausschalten, Gefaess abnehmen, einschalten; normaler Start.
+- [ ] F2: WLAN verbindet sich.
+- [ ] F3: Bekanntes Gefaess wird weiterhin erkannt.
+- [ ] F4: Kaffee einfuellen, speichern, abnehmen; Auto-Tara.
+
+Bei Fehlern vor manueller Tara oder Neustart Testnummer, Schritte, Anzeigegewicht, Verlauf nach einigen Sekunden, Gefaesszustand, Seite und Wiederholbarkeit notieren; wenn moeglich Foto/Video. Nicht durchgefuehrte Tests separat ausweisen, nicht als bestanden markieren.
+
+### Ergaenzende technische Sonderfaelle (nicht Bestandteil der versendeten 35 Tests)
+
+- [ ] Shot-Tara ohne Bezug; Bereitschaft nach 45 s ablaufen lassen; Rueckkehr und normaler Single-Dose-Zyklus.
+- [ ] BLE-Timer-Reset und Shot-Start; korrekte Wiederaufnahme nach Ende.
+- [ ] Save-Sperre mit zuvor speicherbereitem Gewicht sowohl lokal als auch ueber WebUI pruefen.
+- [ ] Wizard-/Messsperren unveraendert pruefen, ohne gespeicherte Kalibrierung/Gefaesswerte unbeabsichtigt zu aendern.
+
+Hardwarefreigabe erst nach dokumentierter Rueckmeldung und Bewertung der nicht durchgefuehrten Tests. Bis dahin keinen hardwarevalidierten Stable-Tag setzen.
