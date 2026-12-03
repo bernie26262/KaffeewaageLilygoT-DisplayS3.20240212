@@ -566,7 +566,14 @@ void update_hx711_grams_display(float grams, bool valid)
     }
 
     if (!ui_t4s3_single_dose_automation_allowed()) {
-        reset_single_dose_automation_state();
+        if (webWizardActive || shot_session_running_now()) {
+            reset_single_dose_automation_state();
+        } else {
+            // Ein reiner Besuch der Shot-Seite pausiert die Automatik,
+            // ohne eine vorhandene Gefaess-Tara zu vergessen.
+            autodetectPendingGefaess = kNoDetectedGefaess;
+            autodetectPendingSinceMs = 0;
+        }
         return;
     }
 
@@ -883,7 +890,11 @@ void update_save_ready_from_weight()
     if (!ui_t4s3_single_dose_automation_allowed() ||
         !hx711DisplayValid ||
         !t4s3_scale_is_ready() ||
-        !t4s3_scale_is_stable()) {
+        !t4s3_scale_is_stable() ||
+        gefaessMeasureOverlay ||
+        scaleCalibrationOverlay ||
+        gefaessManageOverlay ||
+        vesselOverlay) {
         return;
     }
 
@@ -1858,8 +1869,11 @@ void navigate_to(Page page)
         t4s3_scale_leave_shot_mode();
     }
     activePage = page;
-    if (activePage != Page::Waage || shot_session_running_now()) {
+    if (webWizardActive || shot_session_running_now()) {
         reset_single_dose_automation_state();
+    } else if (activePage == Page::Stoppuhr) {
+        autodetectPendingGefaess = kNoDetectedGefaess;
+        autodetectPendingSinceMs = 0;
     }
     build_current_page();
 }
@@ -2462,6 +2476,9 @@ static void button_event_cb(lv_event_t *event)
     if (strcmp(action, "tara") == 0) {
         if (t4s3_scale_is_ready()) {
             if (t4s3_scale_tare()) {
+                if (ui_t4s3_is_shot_scale_mode()) {
+                    reset_single_dose_automation_state();
+                }
                 hx711DisplayGrams = 0.0f;
                 hx711DisplayValid = true;
                 set_text(weightLabel, "0,0 g");
@@ -2628,6 +2645,7 @@ static void button_event_cb(lv_event_t *event)
         open_scale_calibration_overlay();
     } else if (strcmp(action, "scale_cal_tare") == 0) {
         if (t4s3_scale_tare()) {
+            reset_single_dose_automation_state();
             update_hx711_grams_display(0.0f, true);
             update_scale_calibration_display();
             update_status("Tara gesetzt");
@@ -2705,6 +2723,7 @@ static void button_event_cb(lv_event_t *event)
     } else if (strcmp(action, "gefaess_measure_tara") == 0) {
         if (t4s3_scale_is_ready()) {
             if (t4s3_scale_tare()) {
+                reset_single_dose_automation_state();
                 update_hx711_grams_display(0.0f, true);
                 update_gefaess_measure_weight_display();
                 update_status("Tara für Gefäßmessung gesetzt");
@@ -4482,7 +4501,7 @@ void ui_t4s3_set_hx711_grams_value(float grams, bool valid)
 
 bool ui_t4s3_web_save_ready()
 {
-    return saveReady;
+    return saveReady && ui_t4s3_single_dose_automation_allowed();
 }
 
 uint32_t ui_t4s3_web_stopwatch_ms()
@@ -4544,6 +4563,9 @@ static bool ui_t4s3_web_tare()
         return false;
     }
 
+    if (ui_t4s3_is_shot_scale_mode()) {
+        reset_single_dose_automation_state();
+    }
     hx711DisplayGrams = 0.0f;
     hx711DisplayValid = true;
     set_text(weightLabel, "0,0 g");
@@ -4558,7 +4580,7 @@ static bool ui_t4s3_web_tare()
 
 static bool ui_t4s3_web_save_dose()
 {
-    if (!saveReady) {
+    if (!ui_t4s3_web_save_ready()) {
         update_status("Save noch nicht bereit");
         return false;
     }
@@ -5199,7 +5221,7 @@ bool ui_t4s3_ble_remote_control_allowed()
 
 bool ui_t4s3_single_dose_automation_allowed()
 {
-    return activePage == Page::Waage && !webWizardActive && !shot_session_running_now();
+    return !ui_t4s3_is_shot_scale_mode() && !webWizardActive && !shot_session_running_now();
 }
 
 const char *ui_t4s3_scale_mode_key()
