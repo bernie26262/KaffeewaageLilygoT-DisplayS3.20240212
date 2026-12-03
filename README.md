@@ -1,6 +1,23 @@
-# Kaffeewaage ESP32 Single Dose
+# Kaffeewaage ESP32 Grind-by-Weight
 
-ESP32-Projekt fuer eine Single-Dose-Kaffeewaage auf Basis eines LilyGO T-Display S3.
+Eigenstaendige Grind-by-Weight-Muehlensteuerung auf Basis eines LilyGO T-Display S3,
+abgeleitet aus der Single-Dose-Kaffeewaage.
+
+## Aktueller Projektstand (B4h, 03.12.2026)
+
+- Getestete Firmware: `7e50829` auf `feature/grind-by-weight`.
+- Demoka M-207 mit Celduc SKA10420; physischer SSR-Ausgang GPIO16 aktiv-LOW.
+- Automatische Profil-/Tara-Logik, Sollgewichtsstopp, manuelles Nachmahlen
+  und Sicherheitsabschaltungen im realen Mahlbetrieb getestet.
+- Mahlstart und Nachmahlen ausschliesslich lokal am TFT.
+- BLE bereits deaktiviert; verbliebene Shot-Seiten werden in B5 durch
+  die urspruengliche Stoppuhr ersetzt.
+- [B4h Hardware- und Funktionsvalidierung](docs/grinder-hardware-validation-b4h.md)
+- [Roadmap B5–B8](docs/grinder-roadmap.md)
+
+Die nachfolgende Beschreibung enthaelt auch geerbte Funktionen des
+Single-Dose-Projekts; Shot-/BLE-Eintraege sind keine Freigabe fuer diese
+Funktionen im Grind-by-Weight-Betrieb.
 
 Das Projekt kombiniert:
 
@@ -11,8 +28,8 @@ Das Projekt kombiniert:
 - OTA-Update mit einem einzigen Firmware-Binary
 - persistente Einstellungen ueber NVS/Preferences
 - PWA-/Homescreen-Integration fuer Smartphone/Tablet
-- WeighMyBru-kompatible BLE-Waage, mit Gaggiuino praktisch getestet
-- automatische Shot-Erkennung mit Timer, Gewicht, Flow und Live-Graph
+- WeighMyBru-kompatible BLE-Waage (geerbt, aktuell deaktiviert)
+- automatische Shot-Erkennung mit Timer, Gewicht, Flow und Live-Graph (geerbt, zur Entfernung vorgesehen)
 - HMI-orientiertes Bedienkonzept als Basis fuer eine spaetere Touch-Display-Version
 
 ## Aktueller Architekturstand
@@ -77,7 +94,6 @@ Details stehen im Ordner `docs/`:
 - `docs/hmi-ui-concept.md`
 - `docs/webui-pwa-ota.md`
 - `docs/wifi-provisioning.md`
-- `docs/ota_filename_validation.md`
 - `docs/storage.md`
 - `docs/test-plan.md`
 
