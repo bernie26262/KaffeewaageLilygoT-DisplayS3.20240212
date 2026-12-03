@@ -819,8 +819,10 @@ static void updateCoffeeAppStateFromGlobals()
   appState.weight.set_g = setWeightST[selectedST];
   appState.weight.stable = true; // TODO: later map from real scale stability detection
 
-  appState.status.save_ready = statusReadyToSave;
-  if (statusReadyToSave) {
+  appState.status.save_ready = statusReadyToSave &&
+    scaleUiMode == SCALE_UI_MODE_SINGLE_DOSE &&
+    !singleDoseAutomationResumePending && !shot.running;
+  if (appState.status.save_ready) {
     appState.status.mode = APP_STATUS_SAVE_READY;
   } else if (shot.running) {
     appState.status.mode = APP_STATUS_MEASURING;
@@ -1223,6 +1225,8 @@ static void serviceSingleDoseAutomationResume(uint32_t nowMs)
 
 static void armShotSessionAfterTare()
 {
+  // Eine echte Shot-Tara aendert den Nullpunkt; reine Navigation dagegen nicht.
+  requestSingleDoseAutomationResume(millis());
   resetShotWeightFilter(0.0f);
   coffeeShotSessionArm(millis(), 0.0f);
   shotDisplayInitialised = false;
@@ -1240,6 +1244,9 @@ static void handleShotSessionEvent(CoffeeShotSessionEvent event, uint32_t nowMs,
 
   shotDisplayInitialised = false;
   if (event == CoffeeShotSessionEvent::Started) {
+    if (!singleDoseAutomationResumePending) {
+      requestSingleDoseAutomationResume(nowMs);
+    }
     appendShotLog("Shot gestartet bei %.1f g", static_cast<double>(weightG));
   } else if (event == CoffeeShotSessionEvent::Stopped) {
     const CoffeeShotSessionStatus shot = coffeeShotSessionStatus(nowMs);
@@ -1754,6 +1761,7 @@ static void handleBleCommands()
         break;
       }
       case CoffeeBleScaleCommand::TimerReset:
+        requestSingleDoseAutomationResume(millis());
         coffeeShotSessionArm(millis(), shotWeightFiltered);
         appendShotLog("Shot bereit per BLE-RESET");
         shotDisplayInitialised = false;
@@ -2043,7 +2051,10 @@ static bool setScaleUiModeAndHmiPageFromWeb(ScaleUiMode mode, byte targetPage)
       coffeeShotSessionCancelArm();
       appendShotLog("Shot-Bereitschaft durch Seitenwechsel beendet");
     }
-    requestSingleDoseAutomationResume(nowMs);
+    // Nur nach einer echten Shot-Aktion die Single-Dose-Basis neu aufbauen.
+    if (singleDoseAutomationResumePending || shot.armed || shot.running) {
+      requestSingleDoseAutomationResume(nowMs);
+    }
   }
   scaleUiMode = mode;
   shotDisplayInitialised = false;
@@ -2146,7 +2157,8 @@ static bool handleWebSaveDoseCommand(const char* cmd, bool& handled)
 
   handled = true;
 
-  if (!statusReadyToSave) {
+  if (!statusReadyToSave || scaleUiMode != SCALE_UI_MODE_SINGLE_DOSE ||
+      singleDoseAutomationResumePending || isShotRunningNow()) {
     return false;
   }
 
@@ -4066,7 +4078,8 @@ void RefreshTFTDisplay()
 
 void saveGrindResult(){
 
-  if (isShotRunningNow())
+  if (scaleUiMode != SCALE_UI_MODE_SINGLE_DOSE ||
+      singleDoseAutomationResumePending || isShotRunningNow())
   {
     buttonPressedbuttonRight = 0;
     buttonReleasedbuttonRight = 0;
@@ -4362,7 +4375,10 @@ static void updateScaleUiModeFromHmiPage()
         coffeeShotSessionCancelArm();
         appendShotLog("Shot-Bereitschaft durch Seitenwechsel beendet");
       }
-      requestSingleDoseAutomationResume(nowMs);
+      // Ein reiner Besuch der Shot-Seite erhaelt den Autodetect-Zustand.
+      if (singleDoseAutomationResumePending || shot.armed || shot.running) {
+        requestSingleDoseAutomationResume(nowMs);
+      }
       shotDisplayInitialised = false;
     }
     scaleUiMode = SCALE_UI_MODE_SINGLE_DOSE;
